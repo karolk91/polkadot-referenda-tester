@@ -1,5 +1,6 @@
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import type { HexString } from 'polkadot-api';
+import { signedOriginAccount } from '../referendum/pre-call';
 import type { PreCall, ReferendumSource, ReferendumStep, StepReferenda } from '../types';
 import { listBundledPostTests } from '../utils/bundled-post-tests';
 
@@ -26,7 +27,7 @@ const STEP_FIELDS = [
     key: 'preOrigin',
     flags: '--pre-origin <origin>',
     description:
-      'Origin of the pre-call (e.g., "Root", "WhitelistedCaller", "Origins.Treasurer"); requires --pre-call',
+      'Origin of the pre-call (e.g., "Root", "WhitelistedCaller", "Origins.Treasurer"), or a signed origin: "Alice" (funded by the tool) or "Signed:<address>" (SS58 or hex, pays from its balance on the fork); requires --pre-call',
   },
   {
     key: 'callToCreateGovernanceReferendum',
@@ -189,6 +190,16 @@ function referendumSource(
     : { kind: 'create', submitCall, preimageCall: callHex(preimageRaw, flags.preimage, prefix) };
 }
 
+function preCallOrigin(raw: string | undefined, prefix: string): string | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    signedOriginAccount(raw);
+  } catch (error) {
+    throw new Error(`${prefix}${(error as Error).message}`);
+  }
+  return raw;
+}
+
 function stepReferenda(
   governance: ReferendumSource | undefined,
   fellowship: ReferendumSource | undefined,
@@ -241,7 +252,10 @@ function stepFromOptions(options: StepOptions, label?: string): ReferendumStep {
   const preCall: PreCall | undefined =
     options.preCall === undefined
       ? undefined
-      : { call: callHex(options.preCall, '--pre-call', prefix), origin: options.preOrigin };
+      : {
+          call: callHex(options.preCall, '--pre-call', prefix),
+          origin: preCallOrigin(options.preOrigin, prefix),
+        };
   const referenda = stepReferenda(governance, fellowship, preCall, prefix);
   return options.postTest === undefined
     ? { referenda }

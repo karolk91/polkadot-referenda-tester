@@ -2,7 +2,7 @@ import { FELLOWSHIP, GOVERNANCE, type ReferendaKind } from '../referendum/refere
 import { simulateReferendum } from '../referendum/simulation-runner';
 import type { PreCall, ReferendumSource, ReferendumStep } from '../types';
 import type { Logger } from '../utils/logger';
-import { referendumCreations } from '../utils/referendum-steps';
+import { storageInjections } from '../utils/referendum-steps';
 import {
   detectChains,
   type SingleConsensusEndpoints,
@@ -35,15 +35,7 @@ export class SingleConsensusNetwork implements ForkedNetwork {
     steps: ReferendumStep[]
   ): Promise<SingleConsensusNetwork> {
     const chains = await detectChains(endpoints, logger);
-    const creations = referendumCreations(steps);
-    const topology = singleConsensusTopology(
-      chains,
-      {
-        governance: creations.governance ? 'alice-account' : undefined,
-        fellowship: creations.fellowship ? 'fellowship' : undefined,
-      },
-      logger
-    );
+    const topology = singleConsensusTopology(chains, storageInjections(steps), logger);
 
     logger.startSpinner('Forking chains...');
     const forks = await chainForks(topology.specs, logger);

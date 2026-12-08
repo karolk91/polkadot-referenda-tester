@@ -151,7 +151,7 @@ npm run cli -- test \
 | `--fellowship-chain-url <url>` | Fellowship chain RPC endpoint, in the same formats (required for a fellowship referendum) |
 | `-f, --fellowship <id>` | Fellowship referendum ID for whitelisting scenarios |
 | `--pre-call <hex>` | Hex string of a call to execute before the referendum of a step with one referendum (via Scheduler.Inline) |
-| `--pre-origin <origin>` | Origin of the pre-call (e.g., `"Root"`, `"WhitelistedCaller"`, `"Origins.Treasurer"`); requires `--pre-call` |
+| `--pre-origin <origin>` | Origin of the pre-call (e.g., `"Root"`, `"WhitelistedCaller"`, `"Origins.Treasurer"`), or a signed origin: `"Alice"` (the tool funds Alice on the fork) or `"Signed:<address>"` (SS58 or hex; pays from its balance on the fork), e.g. to note an extra preimage the way a proposer would; requires `--pre-call` |
 | `--additional-chains <urls>` | Comma-separated list of additional chain URLs to monitor for XCM events. Format: `url` or `url,block` |
 | `--call-to-create-governance-referendum <hex>` | Call data to create a governance referendum (hex). Mutually exclusive with `--referendum` |
 | `--call-to-note-preimage-for-governance-referendum <hex>` | Call data to note preimage for governance referendum (hex, optional; requires `--call-to-create-governance-referendum`) |

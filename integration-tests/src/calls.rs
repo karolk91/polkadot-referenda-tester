@@ -93,6 +93,15 @@ pub fn authorize_upgrade_without_checks(client: &Client, code_hash: [u8; 32]) ->
     )
 }
 
+pub fn note_preimage(client: &Client, bytes: &[u8]) -> Result<Vec<u8>> {
+    call_bytes(
+        client,
+        "Preimage",
+        "note_preimage",
+        vec![Value::from_bytes(bytes)],
+    )
+}
+
 pub fn fellowship_core_approve(client: &Client, who: [u8; 32], rank: u16) -> Result<Vec<u8>> {
     call_bytes(
         client,
@@ -140,12 +149,7 @@ pub fn referendum_calls(
 ) -> Result<ReferendumCalls> {
     match reference {
         ProposalReference::Lookup => Ok(ReferendumCalls {
-            preimage: Some(hex_of(&call_bytes(
-                client,
-                "Preimage",
-                "note_preimage",
-                vec![Value::from_bytes(proposal)],
-            )?)),
+            preimage: Some(hex_of(&note_preimage(client, proposal)?)),
             submit: submit_call(
                 client,
                 pallet,

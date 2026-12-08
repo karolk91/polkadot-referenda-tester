@@ -2,17 +2,16 @@ import { blockNumber } from '../network/chain-client';
 import type { ChopsticksManager } from '../network/chopsticks-manager';
 import type { FetchedReferendum, PreCall, SimulationResult, TaskAddress } from '../types';
 import type { ReferendumOngoing, SubstrateApi } from '../types/substrate-api';
-import { blockEvents, isEvent, type ParsedEvent, printEvents } from '../utils/events';
+import { isEvent, type ParsedEvent, printEvents } from '../utils/events';
 import { stringify } from '../utils/json';
 import type { Logger } from '../utils/logger';
 import { enactmentTaskName } from '../utils/scheduler-task-name';
 import { toPolkadotJsJson } from '../utils/storage-format-converter';
 import { executionFailures } from './execution-result-checker';
+import { eventsWithExtraBlocks } from './extra-blocks';
 import { executePreCall } from './pre-call';
 import type { ReferendaKind } from './referenda-kind';
 import { SchedulerManager, scheduledTaskAddress, taskAddress } from './scheduler-manager';
-
-const MAX_EXTRA_BLOCKS = 2;
 
 export function passingReferendumInfo(
   ongoing: ReferendumOngoing,
@@ -141,21 +140,16 @@ export class ReferendumSimulator {
     return { outcome: 'executed', events };
   }
 
-  private async eventsWithExtraBlocks(
+  private eventsWithExtraBlocks(
     isComplete: (events: ParsedEvent[]) => boolean,
     extraBlockMessage: string
   ): Promise<ParsedEvent[]> {
-    const events = await blockEvents(this.api);
-    for (
-      let extraBlocks = 0;
-      extraBlocks < MAX_EXTRA_BLOCKS && !isComplete(events);
-      extraBlocks++
-    ) {
-      this.logger.info(extraBlockMessage);
-      await this.chopsticks.newBlock();
-      events.push(...(await blockEvents(this.api)));
-    }
-    return events;
+    return eventsWithExtraBlocks(
+      { api: this.api, chopsticks: this.chopsticks },
+      this.logger,
+      isComplete,
+      extraBlockMessage
+    );
   }
 
   private async applyPassingState(referendumId: number): Promise<TaskAddress | undefined> {

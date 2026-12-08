@@ -1,5 +1,7 @@
 import * as path from 'path';
 import type { PreCall, ReferendumSource, ReferendumStep } from '../types';
+import { ALICE_PRE_ORIGIN } from './alice';
+import type { StorageInjection } from './chopsticks-config';
 
 export function governanceSource(step: ReferendumStep): ReferendumSource | undefined {
   return 'governance' in step.referenda ? step.referenda.governance : undefined;
@@ -25,10 +27,29 @@ export function referendumPresence(steps: ReferendumStep[]): ReferendumRoles {
   };
 }
 
-export function referendumCreations(steps: ReferendumStep[]): ReferendumRoles {
-  return {
+export interface RoleInjections {
+  governance?: StorageInjection;
+  fellowship?: StorageInjection;
+}
+
+export function storageInjections(steps: ReferendumStep[]): RoleInjections {
+  const creations = {
     governance: steps.some((step) => governanceSource(step)?.kind === 'create'),
     fellowship: steps.some((step) => fellowshipSource(step)?.kind === 'create'),
+  };
+  const alicePreCallKinds = new Set(
+    steps
+      .filter((step) => preCallOf(step)?.origin === ALICE_PRE_ORIGIN)
+      .map((step) => step.referenda.kind)
+  );
+  return {
+    governance:
+      creations.governance || alicePreCallKinds.has('governance') ? 'alice-account' : undefined,
+    fellowship: creations.fellowship
+      ? 'fellowship'
+      : alicePreCallKinds.has('fellowship')
+        ? 'alice-account'
+        : undefined,
   };
 }
 
