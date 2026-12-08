@@ -4,7 +4,7 @@ CLI for dry-running Polkadot/Kusama referenda against local Chopsticks forks.
 
 ## Usage
 
-Run with `npx` without installing (requires Node.js 22.12 or newer):
+Run with `npx` without installing (requires Node.js 24 or newer):
 
 ```bash
 # Single-chain execution
