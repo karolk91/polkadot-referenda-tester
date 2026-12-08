@@ -67,7 +67,9 @@
     "vitest": "^5.0.3"
   },
   "overrides": {
-    "deepmerge-ts@^7": "^8.0.2"
+    "write-package": {
+      "deepmerge-ts": "^8.0.2"
+    }
   },
   "scripts": {
     "cli": "tsx src/cli.ts",
