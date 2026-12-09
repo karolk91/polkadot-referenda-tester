@@ -221,6 +221,11 @@ async fn polkadot_governance_all_tracks() {
         governance_pre_call_invalid_origin(&context),
     )
     .await;
+    sub_test(
+        "gov_pre_call_signed_origin",
+        governance_pre_call_signed_origin(&context),
+    )
+    .await;
     sub_test("gov_remark_proposal", governance_remark_proposal(&context)).await;
     sub_test("gov_invalid_hex", governance_invalid_call_data(&context)).await;
     sub_test(
@@ -455,6 +460,21 @@ async fn governance_pre_call_invalid_origin(context: &TestContext) -> Result<()>
     .await?;
     output.check_failure()?;
     output.check_output_contains("unknown origin")
+}
+
+async fn governance_pre_call_signed_origin(context: &TestContext) -> Result<()> {
+    let calls = authorize_upgrade_calls(context)?;
+    let pre_call = calls::note_preimage(&context.governance.client, b"signed-pre-call-test")?;
+    let output = tool_output(governance_args(
+        context,
+        StepArgs::default()
+            .governance_creation(&calls)
+            .pre_call(&pre_call, "Alice"),
+    ))
+    .await?;
+    output.check_executed()?;
+    output.check_stdout_contains("Preimage.Noted")?;
+    output.check_stdout_contains("Pre-call executed successfully")
 }
 
 async fn governance_remark_proposal(context: &TestContext) -> Result<()> {

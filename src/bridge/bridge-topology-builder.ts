@@ -8,7 +8,7 @@ import type { ForkSpec } from '../network/fork';
 import type { ParsedEndpoint } from '../utils/chain-endpoint-parser';
 import type { StorageInjection } from '../utils/chopsticks-config';
 import type { Logger } from '../utils/logger';
-import type { ReferendumRoles } from '../utils/referendum-steps';
+import type { RoleInjections } from '../utils/referendum-steps';
 
 const BRIDGE_RUNTIME_LOG_LEVEL = 4;
 
@@ -51,16 +51,12 @@ function sideSpecs(
 
 export function polkadotSideSpecs(
   endpoints: BridgeEndpoints,
-  creations: ReferendumRoles,
+  injections: RoleInjections,
   logger: Logger
 ): BridgeSideSpecs {
   return sideSpecs(
     [
-      {
-        key: 'collectives',
-        endpoint: endpoints.collectives,
-        injection: creations.fellowship ? 'fellowship' : undefined,
-      },
+      { key: 'collectives', endpoint: endpoints.collectives, injection: injections.fellowship },
       { key: 'assetHubPolkadot', endpoint: endpoints.assetHubPolkadot },
       {
         key: 'bridgeHubPolkadot',
@@ -75,7 +71,7 @@ export function polkadotSideSpecs(
 
 export function kusamaSideSpecs(
   endpoints: BridgeEndpoints,
-  creations: ReferendumRoles,
+  injections: RoleInjections,
   logger: Logger
 ): BridgeSideSpecs {
   return sideSpecs(
@@ -83,7 +79,7 @@ export function kusamaSideSpecs(
       {
         key: 'assetHubKusama',
         endpoint: endpoints.assetHubKusama,
-        injection: creations.governance ? 'alice-account' : undefined,
+        injection: injections.governance,
       },
       { key: 'bridgeHubKusama', endpoint: endpoints.bridgeHubKusama, injection: 'alice-account' },
     ],

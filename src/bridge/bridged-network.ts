@@ -16,7 +16,7 @@ import {
   fellowshipSource,
   governanceSource,
   preCallOf,
-  referendumCreations,
+  storageInjections,
 } from '../utils/referendum-steps';
 import {
   type BridgeKusamaSide,
@@ -53,9 +53,9 @@ export class BridgedNetwork implements ForkedNetwork {
     steps: ReferendumStep[],
     maxRounds: number
   ): Promise<BridgedNetwork> {
-    const creations = referendumCreations(steps);
-    const polkadotSpecs = polkadotSideSpecs(endpoints, creations, logger);
-    const kusamaSpecs = kusamaSideSpecs(endpoints, creations, logger);
+    const injections = storageInjections(steps);
+    const polkadotSpecs = polkadotSideSpecs(endpoints, injections, logger);
+    const kusamaSpecs = kusamaSideSpecs(endpoints, injections, logger);
 
     logger.section('Setting Up Bridged Multi-Chain Environment');
     logger.startSpinner('Forking the Polkadot-side and Kusama-side chains...');

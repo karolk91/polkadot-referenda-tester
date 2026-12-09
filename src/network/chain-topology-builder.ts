@@ -1,6 +1,7 @@
 import type { ParsedEndpoint } from '../utils/chain-endpoint-parser';
 import { buildChopsticksChainConfig, type StorageInjection } from '../utils/chopsticks-config';
 import type { Logger } from '../utils/logger';
+import type { RoleInjections } from '../utils/referendum-steps';
 import { type ChainInfo, type ChainKind, fetchChainInfoFromEndpoint } from './chain-identity';
 import type { ForkSpec } from './fork';
 
@@ -21,11 +22,6 @@ export interface DetectedChains {
   governance?: DetectedChain;
   fellowship?: DetectedChain;
   additional: DetectedChain[];
-}
-
-export interface TopologyInjections {
-  governance?: StorageInjection;
-  fellowship?: StorageInjection;
 }
 
 export interface SingleConsensusTopology {
@@ -95,7 +91,7 @@ export function additionalForkSpecs(
 
 export function singleConsensusTopology(
   chains: DetectedChains,
-  injections: TopologyInjections,
+  injections: RoleInjections,
   logger: Logger
 ): SingleConsensusTopology {
   const { governance, fellowship } = chains;
