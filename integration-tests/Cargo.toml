@@ -27,9 +27,9 @@ zombienet-sdk = "0.4.5"
 zombienet-orchestrator = "0.4.5"
 zombienet-configuration = "0.4.5"
 
-# subxt for dynamic call data generation (version must match zombienet-sdk's subxt)
-subxt = { version = "0.44", default-features = false, features = ["jsonrpsee", "native"] }
-subxt-signer = { version = "0.44", features = ["sr25519"] }
+# subxt for call data generation and signed submissions (independent of the subxt inside zombienet-sdk)
+subxt = { version = "0.51.1", default-features = false, features = ["jsonrpsee", "native"] }
+subxt-signer = { version = "0.51.1", features = ["sr25519"] }
 
 # For blake2_256 hashing of proposal call data
 sp-crypto-hashing = "0.1"

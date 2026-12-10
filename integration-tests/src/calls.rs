@@ -3,7 +3,7 @@ use sp_crypto_hashing::blake2_256;
 use subxt::dynamic::{self, Value};
 use subxt_signer::sr25519::dev;
 
-use crate::context::Client;
+use crate::context::{current_block, Client};
 
 #[derive(Clone, Copy, Debug)]
 pub enum ReferendaPallet {
@@ -64,54 +64,67 @@ pub fn hex_of(bytes: &[u8]) -> String {
     format!("0x{}", hex::encode(bytes))
 }
 
-fn call_bytes(client: &Client, pallet: &str, call: &str, fields: Vec<Value>) -> Result<Vec<u8>> {
-    client
-        .tx()
-        .call_data(&dynamic::tx(pallet, call, fields))
+async fn call_bytes(
+    client: &Client,
+    pallet: &str,
+    call: &str,
+    fields: Vec<Value>,
+) -> Result<Vec<u8>> {
+    current_block(client)
+        .await?
+        .transactions()
+        .call_data(&dynamic::transaction(pallet, call, fields))
         .with_context(|| format!("failed to encode {pallet}.{call}"))
 }
 
-pub fn remark(client: &Client, text: &str) -> Result<Vec<u8>> {
-    call_bytes(client, "System", "remark", vec![Value::from_bytes(text)])
+pub async fn remark(client: &Client, text: &str) -> Result<Vec<u8>> {
+    call_bytes(client, "System", "remark", vec![Value::from_bytes(text)]).await
 }
 
-pub fn authorize_upgrade(client: &Client) -> Result<Vec<u8>> {
+pub async fn authorize_upgrade(client: &Client) -> Result<Vec<u8>> {
     call_bytes(
         client,
         "System",
         "authorize_upgrade",
         vec![Value::from_bytes([1u8; 32])],
     )
+    .await
 }
 
-pub fn authorize_upgrade_without_checks(client: &Client, code_hash: [u8; 32]) -> Result<Vec<u8>> {
+pub async fn authorize_upgrade_without_checks(
+    client: &Client,
+    code_hash: [u8; 32],
+) -> Result<Vec<u8>> {
     call_bytes(
         client,
         "System",
         "authorize_upgrade_without_checks",
         vec![Value::from_bytes(code_hash)],
     )
+    .await
 }
 
-pub fn note_preimage(client: &Client, bytes: &[u8]) -> Result<Vec<u8>> {
+pub async fn note_preimage(client: &Client, bytes: &[u8]) -> Result<Vec<u8>> {
     call_bytes(
         client,
         "Preimage",
         "note_preimage",
         vec![Value::from_bytes(bytes)],
     )
+    .await
 }
 
-pub fn fellowship_core_approve(client: &Client, who: [u8; 32], rank: u16) -> Result<Vec<u8>> {
+pub async fn fellowship_core_approve(client: &Client, who: [u8; 32], rank: u16) -> Result<Vec<u8>> {
     call_bytes(
         client,
         "FellowshipCore",
         "approve",
         vec![Value::from_bytes(who), Value::u128(rank.into())],
     )
+    .await
 }
 
-pub fn submit_call(
+pub async fn submit_call(
     client: &Client,
     pallet: ReferendaPallet,
     origin: Origin,
@@ -129,7 +142,8 @@ pub fn submit_call(
             proposal,
             Value::unnamed_variant("After", vec![Value::u128(0)]),
         ],
-    )?;
+    )
+    .await?;
     Ok(hex_of(&bytes))
 }
 
@@ -140,7 +154,7 @@ pub fn lookup_proposal(hash: [u8; 32], len: u32) -> Value {
     )
 }
 
-pub fn referendum_calls(
+pub async fn referendum_calls(
     client: &Client,
     pallet: ReferendaPallet,
     origin: Origin,
@@ -149,13 +163,14 @@ pub fn referendum_calls(
 ) -> Result<ReferendumCalls> {
     match reference {
         ProposalReference::Lookup => Ok(ReferendumCalls {
-            preimage: Some(hex_of(&note_preimage(client, proposal)?)),
+            preimage: Some(hex_of(&note_preimage(client, proposal).await?)),
             submit: submit_call(
                 client,
                 pallet,
                 origin,
                 lookup_proposal(blake2_256(proposal), proposal.len() as u32),
-            )?,
+            )
+            .await?,
         }),
         ProposalReference::Inline => Ok(ReferendumCalls {
             preimage: None,
@@ -164,21 +179,9 @@ pub fn referendum_calls(
                 pallet,
                 origin,
                 Value::unnamed_variant("Inline", vec![Value::from_bytes(proposal)]),
-            )?,
+            )
+            .await?,
         }),
-    }
-}
-
-struct RawCallData(Vec<u8>);
-
-impl subxt::tx::Payload for RawCallData {
-    fn encode_call_data_to(
-        &self,
-        _metadata: &subxt::Metadata,
-        out: &mut Vec<u8>,
-    ) -> std::result::Result<(), subxt::ext::subxt_core::Error> {
-        out.extend_from_slice(&self.0);
-        Ok(())
     }
 }
 
@@ -187,44 +190,55 @@ fn decoded_hex(hex_call: &str) -> Result<Vec<u8>> {
         .with_context(|| format!("invalid call hex {hex_call}"))
 }
 
+async fn alice_transaction_block(client: &Client, hex_call: &str) -> Result<u32> {
+    let mut transactions = current_block(client).await?.transactions();
+    let payload = transactions
+        .from_call_data_bytes(&decoded_hex(hex_call)?)
+        .context("failed to decode the call data")?;
+    let transaction = transactions
+        .sign_and_submit_then_watch_default(&payload, &dev::alice())
+        .await
+        .context("failed to submit the transaction")?
+        .wait_for_finalized()
+        .await
+        .context("no finalized block with the transaction")?;
+    let block_number = transaction
+        .at()
+        .await
+        .context("failed to read the block of the transaction")?
+        .block_number();
+    transaction
+        .wait_for_success()
+        .await
+        .context("transaction dispatch failed")?;
+    Ok(u32::try_from(block_number)?)
+}
+
 pub async fn submit_referendum(
     client: &Client,
     pallet: ReferendaPallet,
     calls: &ReferendumCalls,
 ) -> Result<SubmittedReferendum> {
-    let alice = dev::alice();
     if let Some(preimage) = &calls.preimage {
-        client
-            .tx()
-            .sign_and_submit_then_watch_default(&RawCallData(decoded_hex(preimage)?), &alice)
-            .await
-            .context("failed to submit Preimage.note_preimage")?
-            .wait_for_finalized_success()
+        alice_transaction_block(client, preimage)
             .await
             .context("Preimage.note_preimage failed")?;
     }
-    let submission = client
-        .tx()
-        .sign_and_submit_then_watch_default(&RawCallData(decoded_hex(&calls.submit)?), &alice)
-        .await
-        .with_context(|| format!("failed to submit {}.submit", pallet.name()))?
-        .wait_for_finalized()
-        .await
-        .with_context(|| format!("{}.submit not finalized", pallet.name()))?;
-    let block_number = client.blocks().at(submission.block_hash()).await?.number();
-    submission
-        .wait_for_success()
+    let block_number = alice_transaction_block(client, &calls.submit)
         .await
         .with_context(|| format!("{}.submit failed", pallet.name()))?;
 
-    let referendum_count = client
+    let referendum_count = current_block(client)
+        .await?
         .storage()
-        .at_latest()
-        .await?
-        .fetch(&dynamic::storage(pallet.name(), "ReferendumCount", ()))
-        .await?
+        .fetch(
+            dynamic::storage::<(), u32>(pallet.name(), "ReferendumCount"),
+            (),
+        )
+        .await
         .with_context(|| format!("no {}.ReferendumCount", pallet.name()))?
-        .as_type::<u32>()?;
+        .decode()
+        .with_context(|| format!("failed to decode {}.ReferendumCount", pallet.name()))?;
     let referendum_id = referendum_count - 1;
     log::info!(
         "{} referendum #{referendum_id} submitted at block #{block_number}",

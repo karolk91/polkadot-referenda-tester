@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use std::time::Duration;
-use subxt::{OnlineClient, PolkadotConfig};
+use subxt::{dynamic, OnlineClient, OnlineClientAtBlock, PolkadotConfig};
 use zombienet_sdk::{LocalFileSystem, Network, NetworkNode};
 
 use crate::chains::{
@@ -9,14 +9,36 @@ use crate::chains::{
 
 const BEST_BLOCK_METRIC: &str = "block_height{status=\"best\"}";
 const BLOCK_PRODUCTION_TIMEOUT_SECS: u64 = 600;
+const RPC_CONNECTION_TIMEOUT: Duration = Duration::from_secs(60);
 const RPC_HEIGHT_TIMEOUT: Duration = Duration::from_secs(300);
 const RPC_HEIGHT_POLL_INTERVAL: Duration = Duration::from_secs(3);
 const MIN_FORK_BLOCK: u32 = 6;
 
 pub type Client = OnlineClient<PolkadotConfig>;
 
+async fn rpc_client(ws_uri: &str, name: &str) -> Result<Client> {
+    let deadline = tokio::time::Instant::now() + RPC_CONNECTION_TIMEOUT;
+    loop {
+        match Client::from_insecure_url(ws_uri).await {
+            Ok(client) => return Ok(client),
+            Err(error) if tokio::time::Instant::now() >= deadline => {
+                return Err(error)
+                    .with_context(|| format!("subxt connection to {name} at {ws_uri} failed"));
+            }
+            Err(_) => tokio::time::sleep(RPC_HEIGHT_POLL_INTERVAL).await,
+        }
+    }
+}
+
+pub async fn current_block(client: &Client) -> Result<OnlineClientAtBlock<PolkadotConfig>> {
+    client
+        .at_current_block()
+        .await
+        .context("failed to read the current finalized block")
+}
+
 async fn latest_block_number(client: &Client) -> Result<u32> {
-    Ok(client.blocks().at_latest().await?.number())
+    Ok(u32::try_from(current_block(client).await?.block_number())?)
 }
 
 async fn node_with_blocks<'network>(
@@ -55,13 +77,12 @@ async fn rpc_height_at_least(client: &Client, name: &str, min_height: u32) -> Re
     }
 }
 
-fn epoch_duration(client: &Client) -> Result<u32> {
-    let epoch = client
+async fn epoch_duration(client: &Client) -> Result<u32> {
+    let epoch = current_block(client)
+        .await?
         .constants()
-        .at(&subxt::dynamic::constant("Babe", "EpochDuration"))
-        .context("failed to read Babe::EpochDuration")?
-        .as_type::<u64>()
-        .context("failed to decode Babe::EpochDuration")?;
+        .entry(dynamic::constant::<u64>("Babe", "EpochDuration"))
+        .context("failed to read Babe::EpochDuration")?;
     Ok(u32::try_from(epoch)?)
 }
 
@@ -75,10 +96,7 @@ pub struct ChainEndpoint {
 impl ChainEndpoint {
     pub async fn connect(network: &Network<LocalFileSystem>, node_name: &str) -> Result<Self> {
         let node = node_with_blocks(network, node_name).await?;
-        let client = node
-            .wait_client::<PolkadotConfig>()
-            .await
-            .with_context(|| format!("subxt connection to {node_name} failed"))?;
+        let client = rpc_client(node.ws_uri(), node_name).await?;
         let fork_block = rpc_height_at_least(&client, node_name, MIN_FORK_BLOCK).await?;
         log::info!("{node_name}: {} at fork block #{fork_block}", node.ws_uri());
         Ok(Self {
@@ -94,7 +112,7 @@ impl ChainEndpoint {
         node_name: &str,
     ) -> Result<Self> {
         let mut endpoint = Self::connect(network, node_name).await?;
-        endpoint.session_boundary_epoch = Some(epoch_duration(&endpoint.client)?);
+        endpoint.session_boundary_epoch = Some(epoch_duration(&endpoint.client).await?);
         endpoint.fork_block = endpoint.fork_block_before(endpoint.fork_block);
         Ok(endpoint)
     }
