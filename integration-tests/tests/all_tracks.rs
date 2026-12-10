@@ -10,7 +10,10 @@ use harness::context::{ChainEndpoint, TestContext};
 use harness::genesis::{bob_account, EXISTING_FELLOW_RANK};
 use harness::network_config::{runtime_path, spawn_network};
 use harness::tool_runner::{sub_test, StepArgs, ToolArgs, ToolOutput, ToolRunner};
-use harness::tracks::{GOVERNANCE_TRACKS, KUSAMA_FELLOWSHIP_TRACKS, POLKADOT_FELLOWSHIP_TRACKS};
+use harness::tracks::{
+    GOVERNANCE_TRACKS, KUSAMA_FELLOWSHIP_TRACKS, POLKADOT_FELLOWSHIP_TRACKS,
+    POLKADOT_ONLY_GOVERNANCE_TRACKS,
+};
 
 const POLKADOT_FELLOWSHIP_FIRST_HALF: usize = 15;
 
@@ -163,8 +166,8 @@ fn relay_events_outcome(output: &ToolOutput) -> Result<()> {
     output.check_stdout_contains("Block #")
 }
 
-async fn governance_track_sub_tests(context: &TestContext) {
-    for &track in GOVERNANCE_TRACKS {
+async fn governance_track_sub_tests(context: &TestContext, tracks: &[&'static str]) {
+    for &track in tracks {
         sub_test(
             &label(context, &format!("gov_create_{track}")),
             governance_track_creation(context, track),
@@ -202,7 +205,8 @@ async fn polkadot_governance_all_tracks() {
         .await
         .expect("test network not ready");
 
-    governance_track_sub_tests(&context).await;
+    governance_track_sub_tests(&context, GOVERNANCE_TRACKS).await;
+    governance_track_sub_tests(&context, POLKADOT_ONLY_GOVERNANCE_TRACKS).await;
     context
         .refresh_fork_blocks()
         .await
@@ -324,7 +328,7 @@ async fn kusama_governance_all_tracks() {
         .await
         .expect("test network not ready");
 
-    governance_track_sub_tests(&context).await;
+    governance_track_sub_tests(&context, GOVERNANCE_TRACKS).await;
     context
         .refresh_fork_blocks()
         .await

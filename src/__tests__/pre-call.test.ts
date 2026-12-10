@@ -16,6 +16,15 @@ describe('parseOriginString', () => {
     expect(parseOriginString(originString, createTestLogger())).toEqual(expected);
   });
 
+  it('Origins variant of TechnicalMaintenance and ProsperityEmergency', () => {
+    for (const origin of ['TechnicalMaintenance', 'ProsperityEmergency']) {
+      expect(
+        parseOriginString(origin, createTestLogger()),
+        'Asset Hub Polkadot has both tracks since fellows v2.5.0, and System has no origin with such a name'
+      ).toEqual({ Origins: origin });
+    }
+  });
+
   it('signed origin of Alice', () => {
     expect(
       parseOriginString('Alice', createTestLogger()),

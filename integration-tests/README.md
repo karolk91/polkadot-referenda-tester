@@ -94,7 +94,7 @@ RUST_LOG=info cargo test polkadot_governance_all_tracks -- --nocapture
 
 | Suite | Duration | What it tests |
 |-------|----------|---------------|
-| `polkadot_governance_all_tracks` | ~30 min | 16 governance tracks on Polkadot Asset Hub + scenarios, incl. `--then` steps with a post-test |
+| `polkadot_governance_all_tracks` | ~35 min | 18 governance tracks on Polkadot Asset Hub + scenarios, incl. `--then` steps with a post-test |
 | `polkadot_fellowship_tracks_part1` | ~25 min | The first 15 fellowship tracks on Polkadot Collectives (Members through RetainAt6Dan) |
 | `polkadot_fellowship_tracks_part2` | ~20 min | The other 9 fellowship tracks + 9 multi-chain scenarios |
 | `kusama_governance_all_tracks` | ~30 min | 16 governance tracks on Kusama Asset Hub + scenarios |
