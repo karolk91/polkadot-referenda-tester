@@ -17,7 +17,7 @@ use std::time::Duration;
 use subxt::dynamic::{self, Value};
 use subxt_signer::sr25519::dev;
 
-use crate::context::Client;
+use crate::context::{current_block, Client};
 use crate::ids::ParaId;
 
 /// How long to wait for the channels to appear in `Hrmp::HrmpChannels` after the
@@ -42,13 +42,10 @@ pub async fn open_system_hrmp_channels(relay: &Client, pairs: &[(ParaId, ParaId)
 
     let alice = dev::alice();
     for &(sender, recipient) in &directions {
-        let tx = dynamic::tx(
-            "Hrmp",
-            "establish_system_channel",
-            vec![Value::u128(sender as u128), Value::u128(recipient as u128)],
-        );
-        relay
-            .tx()
+        let tx = dynamic::transaction("Hrmp", "establish_system_channel", (sender, recipient));
+        current_block(relay)
+            .await?
+            .transactions()
             .sign_and_submit_then_watch_default(&tx, &alice)
             .await
             .with_context(|| format!("submit establish_system_channel({sender}, {recipient})"))?
@@ -89,13 +86,15 @@ async fn hrmp_channel_exists(relay: &Client, sender: u32, recipient: u32) -> Res
         ("sender", Value::u128(sender as u128)),
         ("recipient", Value::u128(recipient as u128)),
     ]);
-    let query = dynamic::storage("Hrmp", "HrmpChannels", vec![channel_id]);
-    let value = relay
-        .storage()
-        .at_latest()
+    let channel = current_block(relay)
         .await?
-        .fetch(&query)
+        .storage()
+        .try_fetch(
+            dynamic::storage::<(Value,), Value>("Hrmp", "HrmpChannels"),
+            (channel_id,),
+        )
         .await
-        .context("read Hrmp.HrmpChannels")?;
-    Ok(value.is_some())
+        .context("read Hrmp.HrmpChannels")?
+        .is_some();
+    Ok(channel)
 }

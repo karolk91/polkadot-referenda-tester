@@ -11,6 +11,7 @@ const ALICE_FELLOWSHIP_RANK: u16 = 9;
 pub const EXISTING_FELLOW_RANK: u16 = 2;
 
 const XCM_VERSION: u32 = 5;
+const LIVE_RELAY_SCHEDULING_LOOKAHEAD: u32 = 5;
 const DEV_ENDOWMENT: u128 = 1 << 60;
 const SOVEREIGN_FUNDING: u128 = 250_000_000_000_000;
 const LOWEST_SCHEDULE_PRIORITY: u8 = 63;
@@ -71,7 +72,9 @@ fn enactment_task_name(referendum_index: u32) -> [u8; 32] {
 }
 
 pub fn relay_genesis() -> Value {
-    json!({ "configuration": { "config": { "scheduler_params": { "lookahead": 2 } } } })
+    json!({ "configuration": { "config": { "scheduler_params": {
+        "lookahead": LIVE_RELAY_SCHEDULING_LOOKAHEAD,
+    } } } })
 }
 
 fn supported_remote_version(remote: Network, para_id: ParaId) -> Value {

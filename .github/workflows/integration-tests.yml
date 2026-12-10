@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  POLKADOT_SDK_VERSION: polkadot-stable2512
+  POLKADOT_SDK_VERSION: polkadot-stable2611
   BIN_DIR: ${{ github.workspace }}/.polkadot-bin
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install JS dependencies
@@ -78,7 +78,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install JS dependencies
@@ -121,10 +121,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@631a55b12751854ce901bb631d5902ceb48146f7 # stable
+        run: rustup toolchain install && rustc --version
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: integration-tests
           shared-key: integration-tests
@@ -135,7 +135,7 @@ jobs:
           cd integration-tests
           compile_test() {
             local target="$1" output="$2"
-            cargo test --no-run --test "${target}" --message-format=json 2>>build.log | \
+            cargo test --no-run --test "${target}" --message-format=json-render-diagnostics 2>>build.log | \
               jq -r --arg t "${target}" 'select(.reason == "compiler-artifact" and .target.name == $t and .executable != null) | .executable' | \
               tail -1 > binary_path.txt
             local binary_path
@@ -151,6 +151,10 @@ jobs:
           }
           compile_test tests test-binary
           cat build.log
+
+      - name: Check cached chain specs against the WASMs and the raw overrides
+        working-directory: integration-tests
+        run: cargo run --bin bake_raw_overrides -- --check
 
       - name: Upload test binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -231,7 +235,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install JS dependencies

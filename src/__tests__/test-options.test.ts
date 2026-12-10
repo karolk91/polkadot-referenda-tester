@@ -250,6 +250,13 @@ describe('buildSteps', () => {
     }
   });
 
+  it('error for a signed pre-call origin without a valid account, before any fork', () => {
+    expect(
+      () => buildSteps({ ...base, referendum: '1', preCall: '0xcc', preOrigin: 'Signed:0x1234' }),
+      'a typo in the address must not cost a full fork of the chain'
+    ).toThrow('Invalid account in --pre-origin "Signed:0x1234"');
+  });
+
   it('error for a pre-call on a step with two referenda', () => {
     expect(
       () => buildSteps({ ...base, referendum: '1', fellowship: '2', preCall: '0xcc' }),
