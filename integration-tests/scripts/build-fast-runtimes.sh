@@ -12,11 +12,11 @@ set -euo pipefail
 #   ./integration-tests/scripts/build-fast-runtimes.sh
 #
 # Environment variables:
-#   FELLOWS_VERSION   - Git tag to build (default: v2.3.2)
+#   FELLOWS_VERSION   - Git tag to build (default: v2.7.1)
 #   RUNTIMES_DIR      - Output directory for WASM files (default: ./integration-tests/runtimes/fast)
 #   CACHE_DIR         - Clone/build cache directory (default: ./.cache/fellows-runtimes)
 
-FELLOWS_VERSION="${FELLOWS_VERSION:-v2.3.2}"
+FELLOWS_VERSION="${FELLOWS_VERSION:-v2.7.1}"
 RUNTIMES_DIR="${RUNTIMES_DIR:-$(pwd)/integration-tests/runtimes/fast}"
 CACHE_DIR="${CACHE_DIR:-$(pwd)/.cache/fellows-runtimes}"
 REPO_URL="https://github.com/polkadot-fellows/runtimes.git"
@@ -38,13 +38,31 @@ check_prerequisites() {
     exit 1
   fi
 
-  if ! rustup target list --installed | grep -q wasm32-unknown-unknown; then
-    echo "Adding wasm32-unknown-unknown target..."
-    rustup target add wasm32-unknown-unknown
+  echo "  Cargo: $(cargo --version)"
+  echo ""
+}
+
+fellows_toolchain() {
+  local expected actual
+  expected="$(sed -n 's/^RUST_STABLE_VERSION=//p' .github/env)"
+  actual="$(rustc --version | awk '{print $2}')"
+  echo "Toolchain: rustc ${actual} (fellows ${FELLOWS_VERSION} builds with ${expected:-an unknown version})"
+
+  if [ -n "${expected}" ] && [ "${actual}" != "${expected}" ] && [[ "${actual}" != "${expected}."* ]]; then
+    echo "Error: fellows ${FELLOWS_VERSION} builds with Rust ${expected}, the active toolchain is ${actual}." >&2
+    echo "  Set channel = \"${expected}\" in rust-toolchain.toml at the project root." >&2
+    exit 1
   fi
 
-  echo "  Rust: $(rustc --version)"
-  echo "  Cargo: $(cargo --version)"
+  if ! rustup target list --installed | grep -q wasm32v1-none; then
+    echo "Adding wasm32v1-none target..."
+    rustup target add wasm32v1-none
+  fi
+
+  if ! rustup component list --installed | grep -q rust-src; then
+    echo "Adding rust-src component..."
+    rustup component add rust-src
+  fi
   echo ""
 }
 
@@ -73,10 +91,19 @@ clone_or_update() {
   echo ""
 }
 
+local_path_remapping() {
+  echo "--remap-path-prefix=${CARGO_HOME:-${HOME}/.cargo}=/cargo-home" \
+    "--remap-path-prefix=$(rustc --print sysroot)=/rust-toolchain" \
+    "--remap-path-prefix=$(pwd)=/build"
+}
+
 build_runtimes() {
   echo "Building runtimes with fast-runtime feature..."
   echo "  This may take 10-30 minutes on first build."
+  echo "  Source paths of this machine become /cargo-home, /rust-toolchain and /build in the WASMs."
   echo ""
+
+  export WASM_BUILD_RUSTFLAGS="${WASM_BUILD_RUSTFLAGS:+${WASM_BUILD_RUSTFLAGS} }$(local_path_remapping)"
 
   # Polkadot relay runtime (has fast-runtime feature)
   echo "[1/7] Building polkadot-runtime (fast-runtime)..."
@@ -136,6 +163,10 @@ copy_wasm_files() {
       echo "  Build may have failed. Check cargo output above." >&2
       exit 1
     fi
+    if grep -a -q -F -- "${HOME}" "${src%.compressed.wasm}.wasm"; then
+      echo "Error: ${src%.compressed.wasm}.wasm contains paths under ${HOME}" >&2
+      exit 1
+    fi
   done
 
   cp "${relay_src}" "${RUNTIMES_DIR}/${RELAY_WASM}"
@@ -178,6 +209,7 @@ main() {
 
   check_prerequisites
   clone_or_update
+  fellows_toolchain
   build_runtimes
   copy_wasm_files
 

@@ -17,6 +17,9 @@ pub const GOVERNANCE_TRACKS: &[&str] = &[
     "BigSpender",
 ];
 
+pub const POLKADOT_ONLY_GOVERNANCE_TRACKS: &[&str] =
+    &["TechnicalMaintenance", "ProsperityEmergency"];
+
 pub const POLKADOT_FELLOWSHIP_TRACKS: &[&str] = &[
     "Members",
     "Fellowship2Dan",

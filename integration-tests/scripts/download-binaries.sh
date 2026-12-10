@@ -8,10 +8,10 @@ set -euo pipefail
 #   ./integration-tests/scripts/download-binaries.sh
 #
 # Environment variables:
-#   POLKADOT_SDK_VERSION  - Release tag (default: polkadot-stable2512)
+#   POLKADOT_SDK_VERSION  - Release tag (default: polkadot-stable2611)
 #   BIN_DIR               - Download directory (default: ./bin)
 
-POLKADOT_SDK_VERSION="${POLKADOT_SDK_VERSION:-polkadot-stable2512}"
+POLKADOT_SDK_VERSION="${POLKADOT_SDK_VERSION:-polkadot-stable2611}"
 BIN_DIR="${BIN_DIR:-$(pwd)/bin}"
 BASE_URL="https://github.com/paritytech/polkadot-sdk/releases/download/${POLKADOT_SDK_VERSION}"
 

@@ -10,7 +10,10 @@ use harness::context::{ChainEndpoint, TestContext};
 use harness::genesis::{bob_account, EXISTING_FELLOW_RANK};
 use harness::network_config::{runtime_path, spawn_network};
 use harness::tool_runner::{sub_test, StepArgs, ToolArgs, ToolOutput, ToolRunner};
-use harness::tracks::{GOVERNANCE_TRACKS, KUSAMA_FELLOWSHIP_TRACKS, POLKADOT_FELLOWSHIP_TRACKS};
+use harness::tracks::{
+    GOVERNANCE_TRACKS, KUSAMA_FELLOWSHIP_TRACKS, POLKADOT_FELLOWSHIP_TRACKS,
+    POLKADOT_ONLY_GOVERNANCE_TRACKS,
+};
 
 const POLKADOT_FELLOWSHIP_FIRST_HALF: usize = 15;
 
@@ -38,7 +41,7 @@ fn fellowship_args(context: &TestContext, step: StepArgs) -> ToolArgs {
     }
 }
 
-fn governance_calls(
+async fn governance_calls(
     chain: &ChainEndpoint,
     origin: Origin,
     proposal: &[u8],
@@ -51,9 +54,10 @@ fn governance_calls(
         proposal,
         reference,
     )
+    .await
 }
 
-fn fellowship_calls(
+async fn fellowship_calls(
     context: &TestContext,
     variant: &'static str,
     proposal: &[u8],
@@ -69,36 +73,38 @@ fn fellowship_calls(
         proposal,
         reference,
     )
+    .await
 }
 
-fn governance_remark_calls(
+async fn governance_remark_calls(
     context: &TestContext,
     origin: Origin,
     text: &str,
     reference: ProposalReference,
 ) -> Result<ReferendumCalls> {
-    let proposal = calls::remark(&context.governance.client, text)?;
-    governance_calls(&context.governance, origin, &proposal, reference)
+    let proposal = calls::remark(&context.governance.client, text).await?;
+    governance_calls(&context.governance, origin, &proposal, reference).await
 }
 
-fn fellowship_remark_calls(
+async fn fellowship_remark_calls(
     context: &TestContext,
     variant: &'static str,
     text: &str,
     reference: ProposalReference,
 ) -> Result<ReferendumCalls> {
-    let proposal = calls::remark(&context.fellowship().client, text)?;
-    fellowship_calls(context, variant, &proposal, reference)
+    let proposal = calls::remark(&context.fellowship().client, text).await?;
+    fellowship_calls(context, variant, &proposal, reference).await
 }
 
-fn authorize_upgrade_calls(context: &TestContext) -> Result<ReferendumCalls> {
-    let proposal = calls::authorize_upgrade(&context.governance.client)?;
+async fn authorize_upgrade_calls(context: &TestContext) -> Result<ReferendumCalls> {
+    let proposal = calls::authorize_upgrade(&context.governance.client).await?;
     governance_calls(
         &context.governance,
         ROOT,
         &proposal,
         ProposalReference::Lookup,
     )
+    .await
 }
 
 async fn governance_creation_outcome(context: &TestContext, calls: &ReferendumCalls) -> Result<()> {
@@ -160,8 +166,8 @@ fn relay_events_outcome(output: &ToolOutput) -> Result<()> {
     output.check_stdout_contains("Block #")
 }
 
-async fn governance_track_sub_tests(context: &TestContext) {
-    for &track in GOVERNANCE_TRACKS {
+async fn governance_track_sub_tests(context: &TestContext, tracks: &[&'static str]) {
+    for &track in tracks {
         sub_test(
             &label(context, &format!("gov_create_{track}")),
             governance_track_creation(context, track),
@@ -199,7 +205,8 @@ async fn polkadot_governance_all_tracks() {
         .await
         .expect("test network not ready");
 
-    governance_track_sub_tests(&context).await;
+    governance_track_sub_tests(&context, GOVERNANCE_TRACKS).await;
+    governance_track_sub_tests(&context, POLKADOT_ONLY_GOVERNANCE_TRACKS).await;
     context
         .refresh_fork_blocks()
         .await
@@ -321,7 +328,7 @@ async fn kusama_governance_all_tracks() {
         .await
         .expect("test network not ready");
 
-    governance_track_sub_tests(&context).await;
+    governance_track_sub_tests(&context, GOVERNANCE_TRACKS).await;
     context
         .refresh_fork_blocks()
         .await
@@ -377,7 +384,8 @@ async fn governance_track_creation(context: &TestContext, track: &'static str) -
         Origin::governance_track(track),
         &format!("gov-track-{track}-test"),
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     governance_creation_outcome(context, &calls).await
 }
 
@@ -387,7 +395,8 @@ async fn governance_track_by_number(context: &TestContext, track: &'static str) 
         Origin::governance_track(track),
         &format!("bynum-gov-{track}"),
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     governance_by_number_outcome(context, &calls).await
 }
 
@@ -397,7 +406,8 @@ async fn fellowship_track_creation(context: &TestContext, track: &'static str) -
         track,
         &format!("fellowship-track-{track}-test"),
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     fellowship_creation_outcome(context, &calls).await
 }
 
@@ -407,12 +417,13 @@ async fn fellowship_track_by_number(context: &TestContext, track: &'static str) 
         track,
         &format!("bynum-fell-{track}"),
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     fellowship_by_number_outcome(context, &calls).await
 }
 
 async fn governance_happy_path(context: &TestContext) -> Result<()> {
-    governance_creation_outcome(context, &authorize_upgrade_calls(context)?).await
+    governance_creation_outcome(context, &authorize_upgrade_calls(context).await?).await
 }
 
 async fn governance_dispatch_failure(context: &TestContext) -> Result<()> {
@@ -422,8 +433,9 @@ async fn governance_dispatch_failure(context: &TestContext) -> Result<()> {
             ReferendaPallet::Governance,
             ROOT,
             lookup_proposal([0; 32], 999),
-        )?,
-        ..authorize_upgrade_calls(context)?
+        )
+        .await?,
+        ..authorize_upgrade_calls(context).await?
     };
     let output = tool_output(governance_args(
         context,
@@ -435,8 +447,8 @@ async fn governance_dispatch_failure(context: &TestContext) -> Result<()> {
 }
 
 async fn governance_pre_call(context: &TestContext, origin: &str) -> Result<()> {
-    let calls = authorize_upgrade_calls(context)?;
-    let pre_call = calls::remark(&context.governance.client, "pre-call-test")?;
+    let calls = authorize_upgrade_calls(context).await?;
+    let pre_call = calls::remark(&context.governance.client, "pre-call-test").await?;
     let output = tool_output(governance_args(
         context,
         StepArgs::default()
@@ -449,8 +461,8 @@ async fn governance_pre_call(context: &TestContext, origin: &str) -> Result<()> 
 }
 
 async fn governance_pre_call_invalid_origin(context: &TestContext) -> Result<()> {
-    let calls = authorize_upgrade_calls(context)?;
-    let pre_call = calls::remark(&context.governance.client, "pre-call-test")?;
+    let calls = authorize_upgrade_calls(context).await?;
+    let pre_call = calls::remark(&context.governance.client, "pre-call-test").await?;
     let output = tool_output(governance_args(
         context,
         StepArgs::default()
@@ -463,8 +475,9 @@ async fn governance_pre_call_invalid_origin(context: &TestContext) -> Result<()>
 }
 
 async fn governance_pre_call_signed_origin(context: &TestContext) -> Result<()> {
-    let calls = authorize_upgrade_calls(context)?;
-    let pre_call = calls::note_preimage(&context.governance.client, b"signed-pre-call-test")?;
+    let calls = authorize_upgrade_calls(context).await?;
+    let pre_call =
+        calls::note_preimage(&context.governance.client, b"signed-pre-call-test").await?;
     let output = tool_output(governance_args(
         context,
         StepArgs::default()
@@ -483,7 +496,8 @@ async fn governance_remark_proposal(context: &TestContext) -> Result<()> {
         ROOT,
         "integration-test-remark",
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     governance_creation_outcome(context, &calls).await
 }
 
@@ -504,7 +518,7 @@ async fn governance_invalid_call_data(context: &TestContext) -> Result<()> {
 async fn governance_without_preimage(context: &TestContext) -> Result<()> {
     let calls = ReferendumCalls {
         preimage: None,
-        ..authorize_upgrade_calls(context)?
+        ..authorize_upgrade_calls(context).await?
     };
     let output = tool_output(governance_args(
         context,
@@ -517,13 +531,15 @@ async fn governance_without_preimage(context: &TestContext) -> Result<()> {
 
 async fn governance_inline_creation(context: &TestContext) -> Result<()> {
     let calls =
-        governance_remark_calls(context, ROOT, "inline-gov-test", ProposalReference::Inline)?;
+        governance_remark_calls(context, ROOT, "inline-gov-test", ProposalReference::Inline)
+            .await?;
     governance_creation_outcome(context, &calls).await
 }
 
 async fn governance_inline_by_number(context: &TestContext) -> Result<()> {
     let calls =
-        governance_remark_calls(context, ROOT, "bynum-inline-gov", ProposalReference::Inline)?;
+        governance_remark_calls(context, ROOT, "bynum-inline-gov", ProposalReference::Inline)
+            .await?;
     governance_by_number_outcome(context, &calls).await
 }
 
@@ -533,13 +549,15 @@ async fn governance_steps_with_post_test(context: &TestContext) -> Result<()> {
         ROOT,
         "first-step-remark",
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     let second = governance_remark_calls(
         context,
         ROOT,
         "second-step-remark",
         ProposalReference::Inline,
-    )?;
+    )
+    .await?;
     let output = tool_output(ToolArgs {
         governance_chain_url: Some(context.governance.fork_point()),
         steps: vec![
@@ -565,13 +583,15 @@ async fn governance_steps_with_post_test(context: &TestContext) -> Result<()> {
 async fn governance_upgrade_with_post_test(context: &TestContext) -> Result<()> {
     let runtime = std::path::PathBuf::from(runtime_path(&POLKADOT_ASSET_HUB.chain)?);
     let code_hash = sp_crypto_hashing::blake2_256(&std::fs::read(&runtime)?);
-    let proposal = calls::authorize_upgrade_without_checks(&context.governance.client, code_hash)?;
+    let proposal =
+        calls::authorize_upgrade_without_checks(&context.governance.client, code_hash).await?;
     let calls = governance_calls(
         &context.governance,
         ROOT,
         &proposal,
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     let post_test_args = serde_json::json!({
         "wasmDir": runtime.parent().map(|directory| directory.display().to_string()),
         "blocksAfterUpgrade": 2,
@@ -591,13 +611,14 @@ async fn governance_upgrade_with_post_test(context: &TestContext) -> Result<()> 
 }
 
 async fn fellowship_then_governance(context: &TestContext) -> Result<()> {
-    let governance = authorize_upgrade_calls(context)?;
+    let governance = authorize_upgrade_calls(context).await?;
     let fellowship = fellowship_remark_calls(
         context,
         "Fellows",
         "integration-test",
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     let output = tool_output(ToolArgs {
         governance_chain_url: Some(context.governance.fork_point()),
         fellowship_chain_url: Some(context.fellowship().fork_point()),
@@ -620,7 +641,8 @@ async fn fellowship_only(context: &TestContext) -> Result<()> {
         "Fellows",
         "fellowship-only-test",
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     fellowship_creation_outcome(context, &calls).await
 }
 
@@ -642,7 +664,8 @@ async fn fellowship_without_preimage(context: &TestContext) -> Result<()> {
             "Fellows",
             "fellowship-only-test",
             ProposalReference::Lookup,
-        )?
+        )
+        .await?
     };
     let output = tool_output(fellowship_args(
         context,
@@ -654,7 +677,7 @@ async fn fellowship_without_preimage(context: &TestContext) -> Result<()> {
 }
 
 async fn governance_with_relay_events(context: &TestContext) -> Result<()> {
-    let calls = authorize_upgrade_calls(context)?;
+    let calls = authorize_upgrade_calls(context).await?;
     let output = tool_output(ToolArgs {
         additional_chains: Some(context.relay().fork_point()),
         ..governance_args(context, StepArgs::default().governance_creation(&calls))
@@ -669,7 +692,8 @@ async fn fellowship_with_relay_events(context: &TestContext) -> Result<()> {
         "Fellows",
         "fellowship-only-test",
         ProposalReference::Lookup,
-    )?;
+    )
+    .await?;
     let output = tool_output(ToolArgs {
         additional_chains: Some(context.relay().fork_point()),
         ..fellowship_args(context, StepArgs::default().fellowship_creation(&calls))
@@ -684,7 +708,8 @@ async fn fellowship_inline_creation(context: &TestContext) -> Result<()> {
         "Fellows",
         "inline-fell-test",
         ProposalReference::Inline,
-    )?;
+    )
+    .await?;
     fellowship_creation_outcome(context, &calls).await
 }
 
@@ -694,7 +719,8 @@ async fn fellowship_inline_by_number(context: &TestContext) -> Result<()> {
         "Fellows",
         "bynum-inline-fell",
         ProposalReference::Inline,
-    )?;
+    )
+    .await?;
     fellowship_by_number_outcome(context, &calls).await
 }
 
@@ -703,13 +729,15 @@ async fn fellowship_core_approve_existing_member(context: &TestContext) -> Resul
         &context.fellowship().client,
         bob_account(),
         EXISTING_FELLOW_RANK,
-    )?;
+    )
+    .await?;
     let calls = fellowship_calls(
         context,
         "RetainAt2Dan",
         &proposal,
         ProposalReference::Inline,
-    )?;
+    )
+    .await?;
     let output = tool_output(fellowship_args(
         context,
         StepArgs::default().fellowship_creation(&calls),

@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  POLKADOT_SDK_VERSION: polkadot-stable2512
+  POLKADOT_SDK_VERSION: polkadot-stable2611
   BIN_DIR: ${{ github.workspace }}/.polkadot-bin
 
 jobs:
@@ -151,6 +151,10 @@ jobs:
           }
           compile_test tests test-binary
           cat build.log
+
+      - name: Check cached chain specs against the WASMs and the raw overrides
+        working-directory: integration-tests
+        run: cargo run --bin bake_raw_overrides -- --check
 
       - name: Upload test binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

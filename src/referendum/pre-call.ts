@@ -33,6 +33,8 @@ const GOVERNANCE_ORIGINS = new Set([
   'SmallSpender',
   'MediumSpender',
   'BigSpender',
+  'TechnicalMaintenance',
+  'ProsperityEmergency',
 ]);
 
 export interface PreCallChain {
