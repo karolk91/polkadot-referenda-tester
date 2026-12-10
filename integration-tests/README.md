@@ -50,13 +50,13 @@ POLKADOT_PARACHAIN_BINARY_PATH=../bin/polkadot-parachain \
 cargo run --bin generate_chain_specs
 ```
 
-The raw storage overrides (`src/genesis.rs`) must match the keys in the cached specs. Check them with:
+The cached specs must contain the runtime code of the WASMs in `runtimes/fast/`, and the raw storage overrides (`src/genesis.rs`) must match the keys in the cached specs. CI checks both with:
 
 ```bash
 cargo run --bin bake_raw_overrides -- --check
 ```
 
-Without `--check` the tool writes out-of-sync keys into the relay specs. An out-of-sync parachain spec needs regenerated specs, because the cached relay spec registers the parachain genesis heads.
+Without `--check` the tool writes out-of-sync keys into the relay specs. An out-of-sync parachain spec needs regenerated specs, because the cached relay spec registers the parachain genesis heads. Specs with other runtime code than the WASMs always need regenerated specs.
 
 ### All-in-one update
 
