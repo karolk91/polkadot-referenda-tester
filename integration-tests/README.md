@@ -4,7 +4,7 @@ Rust integration tests using [zombienet-sdk](https://github.com/paritytech/zombi
 
 ## Prerequisites
 
-- Rust toolchain (stable + nightly for formatting)
+- Rust: `rustup` installs the version in `rust-toolchain.toml`, which is the version polkadot-fellows/runtimes builds with (nightly for formatting)
 - Node.js 24+ with npm (for the TypeScript CLI)
 - ~20 GB disk space (binaries, runtimes, chain specs, build cache)
 
