@@ -48,9 +48,11 @@ function simulatorFor(state: FakeChainState, eventsPerBlock: EventRecord[][]) {
     events.mockResolvedValueOnce(blockEvents);
   }
   mockNudgeDecoder(chain.api, 'Referenda', REFERENDUM_ID);
+  const logger = createTestLogger();
   return {
     ...chain,
-    simulator: new ReferendumSimulator(createTestLogger(), chain.chopsticks, chain.api, GOVERNANCE),
+    logger,
+    simulator: new ReferendumSimulator(logger, chain.chopsticks, chain.api, GOVERNANCE),
   };
 }
 
@@ -149,6 +151,28 @@ describe('ReferendumSimulator.simulate', () => {
       { priority: 1 },
       { call: { Inline: '0x0102' }, origin: { System: 'Root' } },
     ]);
+  });
+
+  it('extra block when the first block does not dispatch the pre-call', async () => {
+    const { simulator, logger, chopsticks } = simulatorFor(
+      { blockNumber: 1000, agenda: { 99999: [scheduledTask({ maybe_id: ENACTMENT_TASK_NAME })] } },
+      [[], [dispatched([1001, 0], undefined)], [dispatched([1003, 0], ENACTMENT_TASK_NAME)]]
+    );
+
+    const result = await simulator.simulate(
+      { status: 'approved', id: REFERENDUM_ID, enactment: { block: 99999, index: 0 } },
+      { call: '0x0102', origin: 'Root' }
+    );
+
+    expect(
+      logger.success,
+      'on Asset Hub the scheduler block number of the first forked block is the relay block of the fork head, which is below Scheduler.IncompleteSince, so the pre-call dispatches one block later'
+    ).toHaveBeenCalledWith('Pre-call executed successfully');
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('Pre-call dispatch failed')
+    );
+    expect(result.outcome).toBe('executed');
+    expect(chopsticks.newBlock).toHaveBeenCalledTimes(3);
   });
 
   it('ongoing referendum: passing state, alarm moved, enactment executed', async () => {

@@ -10,7 +10,7 @@ import type { DetectedChain } from '../network/chain-topology-builder';
 import type { ForkSpec } from '../network/fork';
 import type { ParsedEndpoint } from '../utils/chain-endpoint-parser';
 import type { ChainNetwork } from '../utils/networks';
-import type { ReferendumRoles } from '../utils/referendum-steps';
+import type { RoleInjections } from '../utils/referendum-steps';
 import { chainInfo, createTestLogger } from './helpers';
 
 const ENDPOINTS: BridgeEndpoints = {
@@ -23,7 +23,7 @@ const ENDPOINTS: BridgeEndpoints = {
   additionalKusama: [],
 };
 
-const NO_CREATIONS: ReferendumRoles = { governance: false, fellowship: false };
+const NO_INJECTIONS: RoleInjections = {};
 
 function specByKey(specs: ForkSpec[], key: string): ForkSpec {
   const spec = specs.find((candidate) => candidate.key === key);
@@ -31,11 +31,11 @@ function specByKey(specs: ForkSpec[], key: string): ForkSpec {
   return spec;
 }
 
-function bothSides(endpoints: BridgeEndpoints, creations: ReferendumRoles): ForkSpec[] {
+function bothSides(endpoints: BridgeEndpoints, injections: RoleInjections): ForkSpec[] {
   const logger = createTestLogger();
   return [
-    ...polkadotSideSpecs(endpoints, creations, logger).specs,
-    ...kusamaSideSpecs(endpoints, creations, logger).specs,
+    ...polkadotSideSpecs(endpoints, injections, logger).specs,
+    ...kusamaSideSpecs(endpoints, injections, logger).specs,
   ];
 }
 
@@ -51,8 +51,8 @@ function detectedChain(
 describe('bridge side specs', () => {
   it('core chains of each side at the requested blocks, without a relay', () => {
     const logger = createTestLogger();
-    const polkadot = polkadotSideSpecs(ENDPOINTS, NO_CREATIONS, logger);
-    const kusama = kusamaSideSpecs(ENDPOINTS, NO_CREATIONS, logger);
+    const polkadot = polkadotSideSpecs(ENDPOINTS, NO_INJECTIONS, logger);
+    const kusama = kusamaSideSpecs(ENDPOINTS, NO_INJECTIONS, logger);
 
     expect(polkadot.specs.map((spec) => [spec.key, spec.kind, spec.config.block])).toEqual([
       ['collectives', 'parachain', 100],
@@ -68,7 +68,7 @@ describe('bridge side specs', () => {
   });
 
   it('manual block building and mock signatures on every fork', () => {
-    for (const spec of bothSides(ENDPOINTS, NO_CREATIONS)) {
+    for (const spec of bothSides(ENDPOINTS, NO_INJECTIONS)) {
       expect(
         String(spec.config['build-block-mode']).toLowerCase(),
         'the tool builds every block itself to control the scheduler'
@@ -78,7 +78,7 @@ describe('bridge side specs', () => {
   });
 
   it('Alice funded on both Bridge Hubs', () => {
-    const specs = bothSides(ENDPOINTS, NO_CREATIONS);
+    const specs = bothSides(ENDPOINTS, NO_INJECTIONS);
     for (const key of ['bridgeHubPolkadot', 'bridgeHubKusama']) {
       expect(
         specByKey(specs, key).config['import-storage'],
@@ -87,18 +87,21 @@ describe('bridge side specs', () => {
     }
   });
 
-  it('storage injections only for referendum creations', () => {
-    const plain = bothSides(ENDPOINTS, NO_CREATIONS);
+  it('storage injections of the run on Collectives and Kusama Asset Hub', () => {
+    const plain = bothSides(ENDPOINTS, NO_INJECTIONS);
     expect(specByKey(plain, 'collectives').config).not.toHaveProperty('import-storage');
     expect(specByKey(plain, 'assetHubKusama').config).not.toHaveProperty('import-storage');
 
-    const creations = bothSides(ENDPOINTS, { governance: true, fellowship: true });
+    const injected = bothSides(ENDPOINTS, {
+      governance: 'alice-account',
+      fellowship: 'fellowship',
+    });
     expect(
-      specByKey(creations, 'collectives').config['import-storage'],
+      specByKey(injected, 'collectives').config['import-storage'],
       'Alice submits the fellowship referendum as a ranked fellow'
     ).toHaveProperty('FellowshipCollective.Members');
     expect(
-      specByKey(creations, 'assetHubKusama').config['import-storage'],
+      specByKey(injected, 'assetHubKusama').config['import-storage'],
       'Alice pays the submission deposit of the governance referendum'
     ).toHaveProperty('System.Account');
   });
@@ -116,8 +119,8 @@ describe('bridge side specs', () => {
         detectedChain('wss://kusama-rpc.b', 'kusama', 'kusama', 'relay'),
       ],
     };
-    const polkadot = polkadotSideSpecs(endpoints, NO_CREATIONS, logger);
-    const kusama = kusamaSideSpecs(endpoints, NO_CREATIONS, logger);
+    const polkadot = polkadotSideSpecs(endpoints, NO_INJECTIONS, logger);
+    const kusama = kusamaSideSpecs(endpoints, NO_INJECTIONS, logger);
 
     expect(
       polkadot.additionalKeys.map((key) => specByKey(polkadot.specs, key).config.endpoint)

@@ -101,6 +101,9 @@ export async function shutdownForks(
   cleanup: boolean,
   logger: Logger
 ): Promise<void> {
+  if (cleanup) {
+    await Promise.all(forks.map(({ fork }) => fork.manager.cleanup()));
+  }
   for (const { fork } of forks) {
     try {
       fork.client.destroy();
@@ -108,10 +111,7 @@ export async function shutdownForks(
       logger.debug(`Client destroy for ${fork.info.label} failed`);
     }
   }
-  if (cleanup) {
-    await Promise.all(forks.map(({ fork }) => fork.manager.cleanup()));
-    return;
-  }
+  if (cleanup) return;
 
   logger.info(`\n${'='.repeat(70)}`);
   logger.info('Chopsticks networks are paused for manual examination');

@@ -21,7 +21,7 @@ async fn polkadot_governance_approved_future_enactment() -> Result<()> {
         "endpoint": context.governance.ws_uri,
         "block": context.governance.fork_block,
         "import-storage": approved_governance_referendum_storage(
-            &calls::remark(&context.governance.client, "approved-future-test")?,
+            &calls::remark(&context.governance.client, "approved-future-test").await?,
             REFERENDUM_ID,
             APPROVAL_BLOCK,
             ENACTMENT_BLOCK,
