@@ -27,7 +27,7 @@ Downloads `polkadot`, `polkadot-parachain`, `chain-spec-builder` and workers to 
 ./integration-tests/scripts/download-binaries.sh
 ```
 
-Defaults to `polkadot-stable2512`. Override with `POLKADOT_SDK_VERSION=polkadot-stable2601`.
+Defaults to `polkadot-stable2611`, the polkadot-sdk release line of the fellows runtimes below. Override with `POLKADOT_SDK_VERSION=<release tag>`.
 
 ### 3. Build fast-runtime WASMs
 
@@ -37,7 +37,11 @@ Clones [polkadot-fellows/runtimes](https://github.com/polkadot-fellows/runtimes)
 ./integration-tests/scripts/build-fast-runtimes.sh
 ```
 
-Defaults to `v2.3.2`. Override with `FELLOWS_VERSION=v2.4.0`. First build takes ~30 min.
+Defaults to `v2.7.1`. Override with `FELLOWS_VERSION=<tag>`. First build takes ~30 min.
+
+The script stops when the active Rust version differs from `RUST_STABLE_VERSION` in `.github/env` of that fellows tag. Set `channel` in `rust-toolchain.toml` to that version.
+
+The WASMs are committed, so the script remaps the source paths of the build machine (cargo home, Rust toolchain, the fellows clone) and stops when a WASM still contains a path under `$HOME`.
 
 ### 4. Generate raw chain specs
 
@@ -64,7 +68,8 @@ When a new fellows release comes out, run the convenience script to rebuild ever
 
 ```bash
 ./integration-tests/scripts/update-runtimes.sh                     # current defaults
-./integration-tests/scripts/update-runtimes.sh --fellows v2.1.0    # new fellows version
+./integration-tests/scripts/update-runtimes.sh --fellows <tag>     # new fellows version
+./integration-tests/scripts/update-runtimes.sh --fellows <tag> --sdk <release tag>   # and new node binaries
 ```
 
 ## Running Tests

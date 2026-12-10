@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  POLKADOT_SDK_VERSION: polkadot-stable2512
+  POLKADOT_SDK_VERSION: polkadot-stable2611
   BIN_DIR: ${{ github.workspace }}/.polkadot-bin
 
 jobs:
